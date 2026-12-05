@@ -1,0 +1,13 @@
+{
+  "name": "cobracontrol",
+  "version": "1.0.0",
+  "description": "Plataforma de control de cobranzas y reportes a Central de Riesgo (Perú)",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "dev": "vercel dev",
+    "test:api": "node tests/api.test.js"
+  }
+}

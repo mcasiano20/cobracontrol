@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CobraControl — Gestión de Cobranzas y Central de Riesgo</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+  <!-- Librerías por CDN -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+</head>
+<body>
+  <!-- PANTALLA DE LOGIN -->
+  <section id="login-screen" class="login-screen" aria-label="Inicio de sesión">
+    <div class="login-card">
+      <div class="brand-lockup">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 40 40" width="40" height="40" fill="none">
+            <rect width="40" height="40" rx="10" fill="#0f766e" />
+            <path d="M11 20.5L17 26.5L29 13.5" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="29" cy="28" r="4" fill="#f59e0b" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">CobraControl</h1>
+          <p class="brand-subtitle">Control de Cobranzas y Central de Riesgo</p>
+        </div>
+      </div>
+
+      <form id="login-form" class="login-form" novalidate>
+        <div class="form-group">
+          <label for="login-username">Usuario</label>
+          <input
+            type="text"
+            id="login-username"
+            name="username"
+            autocomplete="username"
+            placeholder="Ingresa tu usuario"
+            required
+          />
+        </div>
+
+        <div class="form-group">
+          <label for="login-password">Contraseña</label>
+          <div class="password-wrap">
+            <input
+              type="password"
+              id="login-password"
+              name="password"
+              autocomplete="current-password"
+              placeholder="Ingresa tu contraseña"
+              required
+            />
+            <button type="button" id="toggle-password" class="btn-icon" aria-label="Mostrar u ocultar contraseña">
+              Ver
+            </button>
+          </div>
+        </div>
+
+        <div id="login-error" class="alert alert-danger hidden" role="alert"></div>
+
+        <button type="submit" id="login-submit" class="btn btn-primary btn-block">
+          Ingresar al sistema
+        </button>
+      </form>
+
+      <p class="login-footnote">
+        Acceso restringido al personal autorizado. Sesión válida por 8 horas.
+      </p>
+    </div>
+  </section>
+
+  <!-- APLICACIÓN PRINCIPAL -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside id="sidebar" class="sidebar" aria-label="Navegación principal">
+      <div class="sidebar-header">
+        <div class="brand-lockup compact">
+          <div class="brand-logo sm" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="32" height="32" fill="none">
+              <rect width="40" height="40" rx="10" fill="#0f766e" />
+              <path d="M11 20.5L17 26.5L29 13.5" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="29" cy="28" r="4" fill="#f59e0b" />
+            </svg>
+          </div>
+          <div>
+            <span class="brand-title sm">CobraControl</span>
+            <small class="brand-tag">Perú · B2B</small>
+          </div>
+        </div>
+        <button type="button" id="close-sidebar" class="btn-icon mobile-only" aria-label="Cerrar menú">✕</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <button type="button" class="nav-item active" data-view="dashboard">
+          <span class="nav-dot"></span> Dashboard
+        </button>
+        <button type="button" class="nav-item" data-view="importar" data-roles="admin,analista">
+          <span class="nav-dot"></span> Cargar Excel
+        </button>
+        <button type="button" class="nav-item" data-view="cartera">
+          <span class="nav-dot"></span> Cartera y Pagos
+        </button>
+        <button type="button" class="nav-item" data-view="ruc">
+          <span class="nav-dot"></span> Consulta RUC
+        </button>
+        <button type="button" class="nav-item" data-view="central">
+          <span class="nav-dot"></span> Central de Riesgo
+        </button>
+        <button type="button" class="nav-item" data-view="cartas">
+          <span class="nav-dot"></span> Cartas y Mensajes
+        </button>
+        <button type="button" class="nav-item" data-view="config" data-roles="admin">
+          <span class="nav-dot"></span> Configuración y Seguridad
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="storage-note">
+          Datos locales en este navegador (IndexedDB). Usa respaldos JSON periódicos.
+        </div>
+      </div>
+    </aside>
+
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button type="button" id="open-sidebar" class="btn-icon mobile-only" aria-label="Abrir menú">☰</button>
+          <h2 id="page-title" class="page-title">Dashboard</h2>
+        </div>
+
+        <div class="topbar-right">
+          <div id="backup-warning" class="backup-pill hidden" title="Han pasado más de 7 días sin respaldo JSON">
+            ⚠ Sin respaldo reciente
+          </div>
+          <div class="user-pill">
+            <span id="header-username" class="user-name">-</span>
+            <span id="header-role" class="role-badge">-</span>
+          </div>
+          <button type="button" id="btn-logout" class="btn btn-outline btn-sm">
+            Cerrar sesión
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="main-content">
+        <section id="view-dashboard" class="view-section active"></section>
+        <section id="view-importar" class="view-section hidden"></section>
+        <section id="view-cartera" class="view-section hidden"></section>
+        <section id="view-ruc" class="view-section hidden"></section>
+        <section id="view-central" class="view-section hidden"></section>
+        <section id="view-cartas" class="view-section hidden"></section>
+        <section id="view-config" class="view-section hidden"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL Y TOASTS -->
+  <div id="modal-root" class="modal-backdrop hidden" role="dialog" aria-modal="true"></div>
+  <div id="toast-root" class="toast-container" aria-live="polite"></div>
+
+  <script src="/js/validators.js" defer></script>
+  <script src="/js/db.js" defer></script>
+  <script src="/js/app.js" defer></script>
+  <script src="/js/ruc.js" defer></script>
+  <script src="/js/import.js" defer></script>
+  <script src="/js/cartera.js" defer></script>
+  <script src="/js/dashboard.js" defer></script>
+  <script src="/js/central.js" defer></script>
+  <script src="/js/cartas.js" defer></script>
+  <script src="/js/config.js" defer></script>
+</body>
+</html>
