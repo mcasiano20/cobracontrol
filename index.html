@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manuales Logisalud</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: institucional y cercano, como la intranet de una distribuidora que cuida la salud.
+   IDEA: el mostrador de consulta de la empresa: un asistente que responde con el artículo exacto.
+   PICTURE: la conversación con el asistente, grande, al centro del primer screen.
+   COLOUR and TYPE: verde Logisalud #53B270 y turquesa #4DBCC3 de la marca; Poppins (como el logo) + Inter.
+   LAYOUT: banda de marca, asistente a la izquierda, biblioteca y buscador a la derecha, lector de documentos debajo. */
+:root{color-scheme:light dark;--bg:light-dark(#F5FAF8,#0F2427);--card:light-dark(#FFFFFF,#16343A);--ink:light-dark(#12343B,#E4F2F0);--soft:light-dark(#4A5E5C,#A9C6C2);--line:light-dark(#DCE9E6,#24474D);--green:#53B270;--teal:#4DBCC3;--deep:light-dark(#1E6B70,#7FD6DC);--gfill:light-dark(#E3F3E8,#1B3B2A);--tfill:light-dark(#E2F4F5,#163E43)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Poppins,Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+button,input,textarea{font:inherit}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.band{padding:clamp(20px,3vw,40px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--card);border-bottom:4px solid var(--green)}
+.top .wrap{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.top img{width:118px;height:auto}
+.top h1{font-size:clamp(24px,3vw,34px)}
+.top p{margin:4px 0 0;color:var(--soft);font-size:15px}
+.top .tag{margin-left:auto;background:var(--tfill);color:var(--deep);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600}
+</style>
+<header class="top band"><div class="wrap">
+  <img src="logo.png" alt="Logisalud" width="118" height="84">
+  <a href="#/" class="home-link" style="color:inherit;text-decoration:none"><h1>Manuales Logisalud</h1><p>Manuales, políticas y procedimientos de LOGISSA S.A.C. por área, con un asistente que responde citando el documento.</p></a>
+  <span class="tag">Versión 1.0 · propuesta</span>
+</div></header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px}
+@media(max-width:900px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px}
+.chat{display:flex;flex-direction:column;min-height:560px}
+.chat h2{font-size:22px}
+.chat .sub{color:var(--soft);font-size:14px;margin:4px 0 12px}
+.log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:6px 2px 12px;max-height:520px}
+.msg{max-width:88%;padding:12px 16px;border-radius:16px;white-space:pre-wrap;font-size:15.5px}
+.msg.me{align-self:flex-end;background:var(--deep);color:#fff;border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:var(--gfill);border-bottom-left-radius:4px}
+.src{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.src button{border:1px solid var(--teal);background:var(--card);color:var(--deep);border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer;min-height:32px}
+.sugg{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.sugg button{border:1px solid var(--line);background:var(--tfill);color:var(--ink);border-radius:12px;padding:8px 12px;font-size:14px;cursor:pointer;text-align:left;min-height:44px}
+form.ask{display:flex;gap:10px}
+form.ask textarea{flex:1;resize:none;height:52px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg);color:var(--ink);font-size:16px}
+form.ask button{background:var(--green);color:#0E2A1A;border:0;border-radius:14px;padding:0 20px;font-weight:600;cursor:pointer;min-height:52px}
+form.ask button:disabled{opacity:.5}
+.note{font-size:13px;color:var(--soft);margin-top:8px}
+</style>
+
+<style>
+.crumbs{background:var(--bg);padding-top:16px;padding-bottom:0}
+.crumbs ol{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px;font-size:14px;color:var(--soft)}
+.crumbs li+li::before{content:"›";margin-right:8px}
+.crumbs a{color:var(--deep);font-weight:600;text-decoration:none}
+.view[hidden]{display:none!important}
+.hero h2{font-size:clamp(26px,3.2vw,38px)}
+.hero p{color:var(--soft);margin:8px 0 0;max-width:70ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;margin-top:24px}
+.tile{position:relative;display:flex;flex-direction:column;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;text-decoration:none;color:var(--ink);border-top:6px solid var(--green);min-height:170px;transition:transform .15s,box-shadow .15s}
+.tile:hover{transform:translateY(-3px);box-shadow:0 12px 30px rgba(18,52,59,.12)}
+.tile.teal{border-top-color:var(--teal)}
+.tile.off{border-top-color:var(--line);color:var(--soft);cursor:default}
+.tile.off:hover{transform:none;box-shadow:none}
+.tile .ic{font-size:30px}
+.tile h3{font-size:20px}
+.tile p{margin:0;font-size:14.5px;color:var(--soft)}
+.tile .st{margin-top:auto;align-self:flex-start;font:600 12.5px Inter;border-radius:999px;padding:4px 10px;background:var(--gfill);color:var(--deep)}
+.tile.off .st{background:var(--line);color:var(--soft)}
+</style>
+<nav class="crumbs band" aria-label="Ruta"><div class="wrap"><ol id="crumbs"></ol></div></nav>
+<section class="band view" id="v-home"><div class="wrap hero">
+  <h2>¿Qué área necesitas consultar?</h2>
+  <p>Elige un área para ver sus sistemas, manuales y procedimientos. Las áreas marcadas como En construcción se irán incorporando.</p>
+  <div class="grid" id="g-home"></div>
+</div></section>
+<section class="band view" id="v-area" hidden><div class="wrap hero">
+  <h2 id="a-title"></h2><p id="a-sub"></p>
+  <div class="grid" id="g-area"></div>
+</div></section>
+<div class="view" id="v-consulta" hidden>
+<main class="band"><div class="wrap main">
+<section class="panel chat" aria-label="Asistente">
+  <h2 id="c-title">Pregúntale al manual</h2>
+  <p class="sub" id="c-sub"></p>
+  <div class="sugg" id="sugg"></div>
+  <div class="log" id="log" aria-live="polite"></div>
+  <form class="ask" id="ask">
+    <textarea id="q" placeholder="Ej.: ¿Puedo pegar la lista de clientes en ChatGPT?" aria-label="Tu pregunta"></textarea>
+    <button id="send" type="submit">Preguntar</button>
+  </form>
+  <p class="note" id="mode">Las respuestas son orientativas y no reemplazan la revisión de la Gerencia General ni la asesoría legal.</p>
+</section>
+
+<style>
+.lib h2{font-size:22px;margin-bottom:10px}
+.lib input{width:100%;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg);color:var(--ink);font-size:16px;margin-bottom:12px}
+.docs{display:flex;flex-direction:column;gap:14px;max-height:600px;overflow-y:auto}
+.doc h3{font-size:15px;color:var(--deep);margin:0 0 6px}
+.doc .code{font:600 12px Inter;color:var(--soft)}
+.doc ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.doc li button{width:100%;text-align:left;border:0;background:transparent;color:var(--ink);padding:8px 10px;border-radius:10px;cursor:pointer;min-height:40px;font-size:14.5px}
+.doc li button:hover,.doc li button[aria-current=true]{background:var(--tfill)}
+.hit{font-size:13px;color:var(--soft);display:block}
+.empty{color:var(--soft);font-size:14px}
+</style>
+<aside class="panel lib" aria-label="Biblioteca">
+  <h2>Biblioteca</h2>
+  <input id="find" type="search" placeholder="Buscar en todos los documentos" aria-label="Buscar">
+  <div class="docs" id="docs"><p class="empty">Cargando documentos</p></div>
+</aside>
+</div></main>
+
+<style>
+.reader{background:var(--card);border-top:1px solid var(--line)}
+.reader .wrap{max-width:900px}
+.reader .code{color:var(--green);font:600 13px Inter}
+.reader h2{font-size:clamp(24px,3vw,32px);margin:6px 0 4px}
+.reader .docname{color:var(--soft);margin:0 0 18px}
+.body p{margin:0 0 12px;max-width:72ch}
+.body .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:4px 16px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.body .row:first-child{font-weight:600;color:var(--deep)}
+.copy{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:10px;padding:8px 14px;cursor:pointer;min-height:40px}
+footer{color:var(--soft);font-size:13px;text-align:center}
+</style>
+<section class="reader band" id="reader" aria-live="polite"><div class="wrap">
+  <p class="code" id="rcode">Documento</p>
+  <h2 id="rtitle">Elige una sección de la biblioteca</h2>
+  <p class="docname" id="rdoc">O haz una pregunta al asistente y abre sus fuentes.</p>
+  <div class="body" id="rbody"></div>
+  <button class="copy" id="copy" type="button" hidden>Copiar texto</button>
+</div></section>
+</div>
+<footer class="band">LOGISSA S.A.C. · Logisalud · Propuesta académica del Grupo 3 (UNMSM). No constituye asesoría legal.</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+let ALL=[],C=[],hist=[],busy=false,sample=null,SUG=[];
+
+const AREAS=[
+ {id:'finanzas',ic:'💰',t:'Finanzas',d:'Módulo de Cobranzas disponible. Módulo de Cuentas por Pagar en construcción.',on:true},
+ {id:'ia',ic:'🤖',t:'Gobierno de IA y datos',d:'Política de uso de IA generativa y manual de funciones.',on:true,teal:true},
+ {id:'legal',ic:'⚖️',t:'Legal y cumplimiento',d:'Contratos, protección de datos personales y centrales de riesgo.'},
+ {id:'comercial',ic:'🤝',t:'Comercial',d:'Ventas, vendedores, pedidos y atención a clientes.'},
+ {id:'logistica',ic:'🚚',t:'Logística y almacén',d:'Recepción, almacenamiento y distribución.'},
+ {id:'calidad',ic:'🧪',t:'Calidad y DIGEMID',d:'Buenas prácticas de almacenamiento y distribución.'},
+ {id:'rrhh',ic:'👥',t:'Recursos humanos',d:'Ingreso, capacitación y reglamento interno.'}];
+const SUBS={finanzas:[
+ {id:'cobranzas',ic:'📊',t:'Módulo de Cobranzas',d:'ERP de cuentas por cobrar: fases de cobranza, pagos y bancos, letras, factoring, Infocorp, estados de cuenta e indicadores.',on:true},
+ {id:'pagar',ic:'💳',t:'Módulo de Cuentas por Pagar',d:'Pagos a proveedores, programación y control de obligaciones.'}]};
+const SCOPES={
+ 'ia':{codes:['POL-IAG','MOF-IAG'],title:'Gobierno de IA y datos',sub:'Responde con la política de uso de IA generativa y el manual de funciones. Cada respuesta indica de qué documento sale.',crumb:[['Gobierno de IA y datos']],
+  sug:['¿Puedo pegar la lista de clientes en ChatGPT?','¿Qué herramientas de IA están permitidas?','¿Qué funciones tiene TI?','¿Qué hago ante un incidente de datos?','¿Quién aprueba un cambio en el ERP?'],
+  ph:'Ej.: ¿Puedo pegar la lista de clientes en ChatGPT?',hi:'Hola. Soy el asistente de Gobierno de IA. Pregúntame qué se puede hacer con la IA, qué datos no se pegan o quién aprueba qué.'}};
+SCOPES['finanzas/cobranzas']={codes:['MAN-ERP','PRO-COB'],title:'Módulo de Cobranzas',sub:'Responde con la guía del ERP de cuentas por cobrar y el procedimiento de cobranza. Cada respuesta indica de qué documento sale.',crumb:[['Finanzas','#/finanzas'],['Módulo de Cobranzas']],
+ sug:['¿Puedo hacer canje de letras?','¿Cómo registro un pago?','¿En qué fase está un cliente con 45 días?','¿Quién autoriza el reporte a Infocorp?','¿Cómo funciona el factoring?','¿Qué mide la efectividad de cobranza?'],
+ ph:'Ej.: ¿Cómo giro letras para varias facturas?',hi:'Hola. Soy el asistente del Módulo de Cobranzas. Pregúntame cómo registrar un pago, girar letras, usar factoring, leer las fases, reportar a Infocorp o interpretar los indicadores.'};
+function tile(a,href){const t=el(a.on?'a':'div','tile'+(a.teal?' teal':'')+(a.on?'':' off'));if(a.on)t.href=href;t.append(el('span','ic',a.ic),el('h3',null,a.t),el('p',null,a.d),el('span','st',a.on?'Disponible':'En construcción'));return t}
+function crumbs(list){const o=$('crumbs');o.textContent='';const all=[['Inicio','#/'],...list];all.forEach(([t,h],i)=>{const li=el('li');if(h&&i<all.length-1){const a=el('a',null,t);a.href=h;li.append(a)}else li.append(el('span',null,t));o.append(li)})}
+function show(v){for(const x of['v-home','v-area','v-consulta'])$(x).hidden=x!==v;window.scrollTo(0,0)}
+let cur='';
+function route(){
+ const h=location.hash.replace(/^#\/?/,'');
+ if(SCOPES[h]){const sc=SCOPES[h];crumbs(sc.crumb);show('v-consulta');if(cur!==h){cur=h;C=sc.ids?sc.ids.map(i=>ALL.find(x=>x.id===i)).filter(Boolean):ALL.filter(x=>sc.codes.some(c=>x.code.startsWith(c)));hist=[];$('c-title').textContent='Pregúntale al manual · '+sc.title;$('c-sub').textContent=sc.sub;$('q').placeholder=sc.ph;$('log').textContent='';$('sugg').textContent='';for(const s of sc.sug){const b=el('button',null,s);b.type='button';b.onclick=()=>ask(s);$('sugg').append(b)}$('find').value='';renderDocs('');$('rbody').textContent='';$('rtitle').textContent='Elige una sección de la biblioteca';$('copy').hidden=true;if(ALL.length)bubble('bot',sc.hi)}return}
+ if(SUBS[h]){const a=AREAS.find(x=>x.id===h);crumbs([[a.t]]);$('a-title').textContent=a.t;$('a-sub').textContent='Sistemas del área. Entra al módulo para consultar.';const g=$('g-area');g.textContent='';for(const s of SUBS[h])g.append(tile(s,'#/'+h+'/'+s.id));show('v-area');cur='';return}
+ crumbs([]);show('v-home');cur=''}
+
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function renderDocs(q){
+  const box=$('docs');box.textContent='';
+  const s=(q||'').trim().toLowerCase();
+  const by={};
+  for(const sec of C){
+    if(s&&!(sec.title+' '+sec.text).toLowerCase().includes(s))continue;
+    (by[sec.doc]=by[sec.doc]||{code:sec.code,items:[]}).items.push(sec);
+  }
+  const keys=Object.keys(by);
+  if(!keys.length){box.append(el('p','empty','Ningún documento contiene: '+q+'.'));return}
+  for(const k of keys){
+    const d=el('div','doc');d.append(el('p','code',by[k].code),el('h3',null,k));
+    const ul=el('ul');
+    for(const sec of by[k].items){
+      const li=el('li'),b=el('button',null,sec.title);b.type='button';b.dataset.id=sec.id;
+      if(s){const i=sec.text.toLowerCase().indexOf(s);if(i>=0)b.append(el('span','hit','…'+sec.text.slice(Math.max(0,i-40),i+70).replace(/\n/g,' ')+'…'))}
+      b.onclick=()=>open(sec.id);li.append(b);ul.append(li)
+    }
+    d.append(ul);box.append(d)
+  }
+}
+function open(id){
+  const sec=C.find(x=>x.id===id);if(!sec)return;
+  $('rcode').textContent=sec.code;$('rtitle').textContent=sec.title;$('rdoc').textContent=sec.doc;
+  const b=$('rbody');b.textContent='';
+  for(const line of sec.text.split('\n')){
+    if(line.includes(' | ')){const r=el('div','row');for(const c of line.split(' | '))r.append(el('span',null,c));b.append(r)}
+    else if(line.trim())b.append(el('p',null,line))
+  }
+  $('copy').hidden=false;$('copy').onclick=()=>navigator.clipboard?.writeText(sec.code+' · '+sec.title+'\n\n'+sec.text).then(()=>{$('copy').textContent='Copiado'},()=>{});
+  $('copy').textContent='Copiar texto';
+  document.querySelectorAll('.doc li button').forEach(x=>x.setAttribute('aria-current',x.dataset.id===id));
+  $('reader').scrollIntoView({behavior:'smooth',block:'start'})
+}
+function bubble(who,text){const m=el('div','msg '+who,text);$('log').append(m);$('log').scrollTop=$('log').scrollHeight;return m}
+function sources(m,ids){
+  const ok=ids.map(i=>C.find(x=>x.id===i)).filter(Boolean);if(!ok.length)return;
+  const w=el('div','src');for(const s of ok){const b=el('button',null,s.code+' · '+s.title);b.type='button';b.onclick=()=>open(s.id);w.append(b)}m.append(w)
+}
+function local(q){
+  const words=q.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').split(/\W+/).filter(w=>w.length>3);
+  const sc=C.map(s=>{const t=(s.title+' '+s.text).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');return[s,words.reduce((a,w)=>a+(t.split(w).length-1),0)]}).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const m=bubble('bot',sc.length?'Estas secciones hablan de tu pregunta. Ábrelas para leer el texto completo:':'No encontré esa consulta en los documentos. Prueba con otras palabras o consulta a la Gerencia General.');
+  sources(m,sc.map(x=>x[0].id))
+}
+const SYS=`Eres el asistente del portal de manuales de LOGISSA S.A.C. (marca Logisalud), distribuidora farmacéutica peruana.
+Responde SOLO con la información de los DOCUMENTOS de abajo: la política (POL-IAG-001), el manual de funciones (MOF-IAG-001), el procedimiento de cobranza (PRO-COB-001) y la guía funcional del ERP (MAN-ERP-001). Si preguntan qué hace el ERP o cómo hacer algo en él, usa la guía funcional y nombra el módulo. Si la respuesta no está en ellos, dilo y sugiere consultar a la Gerencia General. No inventes artículos, plazos ni normas.
+Escribe en español, claro y breve (máximo 6 líneas o una lista corta), para colaboradores no abogados. Cita el código del documento y el artículo o sección (por ejemplo: POL-IAG-001, art. 7).
+No das asesoría legal. Si te piden pegar o procesar datos reales de clientes, recuerda que está prohibido en IA públicas.
+Al final, en una línea aparte, escribe exactamente: FUENTES: seguido de los id de las secciones usadas separados por comas (ej.: FUENTES: s4,s21).`;
+async function ask(q){
+  if(busy||!q.trim())return;busy=true;$('send').disabled=true;
+  bubble('me',q);$('q').value='';
+  if(!sample){local(q);busy=false;$('send').disabled=false;return}
+  const m=bubble('bot','Pensando…');
+  const docs=C.map(s=>`[${s.id}] ${s.code} · ${s.doc} · ${s.title}\n${s.text}`).join('\n\n');
+  const msgs=[...hist.slice(-6),{role:'user',content:`${SYS}\n\nDOCUMENTOS:\n${docs}\n\nPREGUNTA: ${q}`}];
+  try{
+    const r=await sample(msgs,{modelTier:'default',cache:false,onText:({text})=>{m.textContent=text.replace(/FUENTES:.*$/s,'').trim()||'Pensando…'}});
+    const full=r.text||'';const ids=(full.match(/FUENTES:\s*(.*)$/m)||[,''])[1].split(/[\s,]+/).filter(Boolean);
+    m.textContent=full.replace(/FUENTES:.*$/s,'').trim();sources(m,ids);
+    hist.push({role:'user',content:q},{role:'assistant',content:m.textContent});
+  }catch(e){
+    m.remove();
+    if(e&&e.code==='rate_limited')bubble('bot','Hay muchas consultas en este momento. Espera un minuto e inténtalo de nuevo.');
+    else{sample=null;$('mode').textContent='El asistente no está disponible en esta vista: se muestran las secciones más relacionadas.';local(q)}
+  }
+  busy=false;$('send').disabled=false;$('log').scrollTop=$('log').scrollHeight
+}
+$('ask').addEventListener('submit',e=>{e.preventDefault();ask($('q').value)});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();ask($('q').value)}});
+$('find').addEventListener('input',e=>renderDocs(e.target.value));
+for(const a of AREAS)$('g-home').append(tile(a,a.id==='ia'?'#/ia':'#/'+a.id));window.addEventListener('hashchange',route);
+fetch('corpus.json').then(r=>r.json()).then(d=>{ALL=d;cur='';route()}).catch(()=>{$('docs').textContent='No se pudieron cargar los documentos.'});
+const hook=(n=0)=>{if(window.claude?.use)window.claude.use('sample').then(s=>{sample=s;if(!s)$('mode').textContent='Modo búsqueda: el asistente con IA no está disponible en esta vista; se muestran las secciones más relacionadas.'});else if(n<20)setTimeout(()=>hook(n+1),250);else apiHook()};hook();
+function apiHook(){fetch('/api/chat').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.ok){sample=async(msgs,o)=>{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:msgs})});if(!r.ok){const e=new Error('api');if(r.status===429)e.code='rate_limited';throw e}const d=await r.json();o&&o.onText&&o.onText({text:d.text});return d}}else $('mode').textContent='Modo búsqueda: se muestran las secciones más relacionadas del manual.'}).catch(()=>{$('mode').textContent='Modo búsqueda: se muestran las secciones más relacionadas del manual.'})}
+}
+</script>
+</body>
+</html>
