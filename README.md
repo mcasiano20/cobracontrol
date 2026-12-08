@@ -10,10 +10,13 @@ CobraControl reemplaza el control manual en múltiples hojas de Excel por una ú
 
 - **Autenticación por roles** con cookies `HttpOnly` firmadas (`HMAC-SHA256`), vigencia de 8 horas y bloqueo temporal tras 5 intentos fallidos.
 - **Dashboard gerencial** con KPIs de cartera, efectividad de avisos, recuperación mensual y 4 gráficos interactivos (Chart.js).
-- **Carga de Excel/CSV multi-hoja** con detección flexible de columnas, validación previa (RUC SUNAT módulo 11, fechas, montos positivos y comprobantes duplicados), historial de cargas y alta manual de facturas.
+- **Carga de Excel/CSV multi-hoja (flujo guiado en 3 pasos)**:
+  - **Paso 1:** Detección inteligente de encabezados en las primeras 30 filas (incluyendo títulos de 2 filas, celdas combinadas, sinónimos y mapeo manual guardado), validación SUNAT gratuita con padrón (`padron_reducido_ruc.txt` por streaming `latin1`) + consulta en línea en lotes de 10 para los faltantes.
+  - **Paso 2:** Edición agrupada por cliente (dirección con botón *"Usar dirección SUNAT"*, ubigeo INEI autocompletado, celular y email) con resaltado de campos faltantes y registro en auditoría.
+  - **Paso 3:** Exportación directa al formato oficial de **Equifax**.
 - **Gestión de cartera** con búsqueda, filtros, ordenamiento, acciones en bloque, flujo de estados (`PREVENTIVO` → `CARTA PRE AVISO` → `INFOCORP` → `BAJA`), semáforo configurable (72 h por defecto), pagos parciales/totales e historial por cliente.
-- **Consulta RUC** integrada con proveedor externo configurable o modo demo automático, con alertas ante contribuyentes en `BAJA` o `NO HABIDO`.
-- **Exportación a Central de Riesgo** con validaciones previas, separación de apellidos/nombres para RUC `10`, fecha `AAAAMMDD` y marcado de exportación para evitar duplicados.
+- **Consulta RUC** integrada con proveedor externo configurable o modo demo automático, con alertas ante contribuyentes que no estén `ACTIVO` / `HABIDO`.
+- **Exportación oficial a Equifax / Central de Riesgo** en hoja única `"Datos"` de **31 columnas** exactas, separación de apellidos/nombres con partículas (`DE, LA, DEL, LOS, LAS, Y`) para RUC `10`, fechas `AAAAMMDD` y códigos en formato texto (`t:"s"`).
 - **Cartas de aviso previo en PDF A4** (sin cortes de texto entre páginas), mensajes listos para WhatsApp/Correo y registro de envíos.
 - **Configuración, respaldo/restauración JSON** (con aviso tras 7 días sin respaldo) y **bitácora de auditoría**.
 
@@ -82,21 +85,33 @@ Requisitos: **Node.js 18 o superior**.
 
 ## Cómo probar con el archivo demo
 
-El proyecto incluye el archivo de prueba [demo/cartera_demo.xlsx](demo/cartera_demo.xlsx) con **25 registros ficticios** en la hoja `Cartera` (20 válidos por **S/ 63,749.78** y 5 con errores intencionales), además de las hojas `Guía de pruebas` y `Vacía`.
+El proyecto incluye los siguientes archivos en `demo/`:
+- [demo/cartera_demo.xlsx](demo/cartera_demo.xlsx): **25 registros ficticios** en la hoja `Cartera` (20 válidos por **S/ 63,749.78** y 5 con errores intencionales).
+- [demo/cartera_formato_sistema.xlsx](demo/cartera_formato_sistema.xlsx): **10 registros ficticios** con encabezados en la fila 4, columnas desordenadas, 2 columnas extra ignoradas, 2 RUC `10` (incluyendo apellido compuesto `"DE LA CRUZ"`), múltiples formatos de fecha y 2 fechas inválidas (`2026110` y `31/02/2026`).
+- [demo/padron_demo.txt](demo/padron_demo.txt): padrón SUNAT de prueba (`latin1`, separado por `|`) con casos `ACTIVO/HABIDO`, `BAJA DEFINITIVA` y `NO HABIDO`.
 
-1. Inicia sesión con un usuario de rol `admin` o `analista`.
-2. Ve a **Cargar Excel**, selecciona `demo/cartera_demo.xlsx` y haz clic en **Analizar y validar**.
-3. Verifica el reporte previo:
-   - **20 filas válidas** (con saldo total `S/ 63,749.78`).
-   - **5 filas con error**: sin RUC (`F001-2001`), RUC de 8 dígitos (`F001-2002`), dígito verificador inválido (`F001-2003`), saldo negativo (`F001-2004`) y fecha inválida `31/02/2026` (`F001-2005`).
-4. Haz clic en **Confirmar y guardar 20 válida(s)**.
-5. En **Cartera y Pagos**:
-   - Filtra por estado, vendedor o semáforo; selecciona comprobantes y cámbialos a `CARTA PRE AVISO` para activar el reloj de 72 h.
-   - Registra un **Pago** parcial y luego uno total para ver el cambio automático a `BAJA`.
-6. En **Consulta RUC**: sin `RUC_API_TOKEN`, consulta un RUC válido terminado en `999`, `888` o `777` para verificar la alerta de `BAJA` / `NO HABIDO` en modo demo.
-7. En **Cartas y Mensajes**: elige un cliente, ajusta la fecha límite, copia el mensaje de WhatsApp/Correo, registra el envío y descarga el PDF A4.
-8. En **Central de Riesgo**: revisa las observaciones previas y exporta el archivo Excel oficial.
-9. En **Configuración y Seguridad** (solo `admin`): personaliza la empresa/logo, descarga un respaldo JSON y revisa la bitácora de auditoría.
+### Formatos de Excel y Fechas aceptados
+- **Encabezados:** búsqueda automática hasta la fila 30 de cada hoja, soporte de títulos en 2 filas y celdas combinadas, tolerancia de tildes/espacios/errores menores y asignación manual recordada si faltan columnas obligatorias (`RUC`, `Cliente`, `Comprobante`, `F. Vencimiento`, `Saldo`).
+- **Fechas aceptadas:** serial de Excel (`46325`), `DD/MM/YYYY`, `DD-MM-YYYY`, `DD.MM.YYYY` (formato peruano día/mes/año), `YYYY-MM-DD`, `AAAAMMDD` (8 dígitos), `DD/MM/YY` (`20xx`), meses en español o inglés (`15-nov-2026`, `15/Oct/2026`, `18 nov 2026`) y fechas con hora (se ignora la hora). Números truncados (ej. 7 dígitos) o fechas inexistentes se reportan con su valor original.
+
+### Formato de exportación a Equifax
+- Hoja única llamada **`Datos`** con **31 columnas exactas** (`CODIGO ENTIDAD (*)` hasta `RESULTADO CARGA MASIVA`, incluyendo los saltos de línea exactos en `Z` y `AA`).
+- Celdas de texto forzadas con tipo texto (`t:"s"`) para conservar ceros a la izquierda (`CODIGO ENTIDAD`, `RUC/DNI`, `CELULAR`, `UBIGEO`, `DOCUMENTO MOROSO` y `FECHA VENCIMIENTO` como `AAAAMMDD`).
+- Separación automática de apellidos y nombres para RUC `10` respetando partículas (`DE`, `LA`, `DEL`, `LOS`, `LAS`, `Y`).
+
+### Validación SUNAT (Padrón gratuito + Consulta en línea)
+1. **Padrón reducido SUNAT (principal y gratuito):**
+   - Descarga el archivo oficial `padron_reducido_ruc.zip` desde el portal de SUNAT (**Consulta RUC → Padrón Reducido SUNAT** en `sunat.gob.pe` o el portal de Datos Abiertos del Perú) y descomprime `padron_reducido_ruc.txt` (separado por `|`, codificación `latin1`, >1 GB).
+   - En **Cargar Excel → Paso 2**, pulsa **Subir padrón SUNAT**. La app lo lee por *streaming* (`File.stream()` + `TextDecoder('latin1')`) sin cargarlo en memoria, guarda solo los RUC de tu cartera y convierte el `UBIGEO` INEI a distrito/provincia/departamento.
+   - Si el padrón cargado tiene más de 7 días, aparece un aviso para actualizarlo. El archivo `padron_reducido_ruc.txt` está excluido en `.gitignore`.
+2. **Consulta en línea (`/api/ruc`):**
+   - Para los RUC que no estén en el padrón guardado, se consulta `/api/ruc` en lotes de 10 usando `RUC_API_URL` y `RUC_API_TOKEN`. Si no se configuran, opera en **modo demo** y lo indica en pantalla.
+   - Si el proveedor falla o agota límite, los RUC quedan como **Pendiente de validar** sin detener la carga, con botón para reintentar (y botón **Revalidar todo (SUNAT)** en Cartera).
+
+### Flujo guiado en 3 pasos (Cargar Excel)
+1. **Paso 1 — Subir Excel:** carga tu archivo, revisa el reporte de filas válidas/errores y el cruce SUNAT inicial, y pulsa **Confirmar y guardar**.
+2. **Paso 2 — Validar SUNAT y completar datos por cliente:** sube el padrón SUNAT si aún no lo hiciste, edita Dirección (con botón **"Usar dirección SUNAT"**), Distrito/Provincia/Departamento (autocompletado INEI) y Celular agrupados por cliente; los campos obligatorios faltantes se resaltan en amarillo.
+3. **Paso 3 — Exportar a Equifax:** haz clic en **Descargar Excel para Equifax** (solo documentos de la carga actual o todos los nunca exportados). Si faltan datos obligatorios o hay alertas SUNAT (`!ACTIVO` / `!HABIDO`), un modal lista cuáles antes de descargar para volver a completarlos o continuar.
 
 ---
 

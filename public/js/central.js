@@ -2,14 +2,48 @@
   const {
     separarNombreRuc10,
     formatearMoneda,
-    formatearFechaLatam,
     formatearFechaAAAAMMDD,
     escapeHtml
   } = global.CobraValidators;
 
+  const EQUIFAX_HEADERS = [
+    'CODIGO ENTIDAD (*)',
+    'TIPO DOCUMENTO DE IDENTIDAD (*)',
+    'NUMERO DOCUMENTO DE IDENTIDAD (*)',
+    'TIPO DE PERSONA (*)',
+    'TIPO DE DEUDOR (*)',
+    'APELLIDO PATERNO / RAZON SOCIAL (*)',
+    'APELLIDO MATERNO',
+    'NOMBRES (*)',
+    'DIRECCION (*)',
+    'CELULAR',
+    'EMAIL',
+    'CODIGO DE UBIGEO (INEI)',
+    'DISTRITO (*)',
+    'PROVINCIA (*)',
+    'DEPARTAMENTO (*)',
+    'DOCUMENTO MOROSO',
+    'FECHA VENCIMIENTO (*)',
+    'TIPO DOCUMENTO DE CREDITO (*)',
+    'TIPO DE MONEDA (*)',
+    'MONTO (*)',
+    'CONDICION DE LA DEUDA (*)',
+    'TIPO DOCUMENTO DE IDENTIDAD DEUDOR DIRECTO',
+    'NUMERO DOCUMENTO DE IDENTIDAD DEUDOR DIRECTO',
+    'TIPO DE PERSONA DEUDOR DIRECTO',
+    'NOMBRE DEL DEUDOR DIRECTO',
+    ' TIPO DE MOVIMIENTO (*)  \n1 = Adición 3 = Eliminar ',
+    ' PUBLICAR \nS = SI  N = NO ',
+    'MOTIVO DE ELIMINACION',
+    'SEGMENTO UNO',
+    'SEGMENTO DOS',
+    'RESULTADO CARGA MASIVA'
+  ];
+
+  const NUMERIC_COL_INDICES = new Set([1, 3, 4, 18, 19, 25]);
+
   const uiState = {
-    mode: 'never', // 'never' | 'last_load' | 'selected'
-    markInfocorp: true
+    mode: 'never' // 'never' | 'last_load' | 'selected'
   };
 
   function selectTargetFacturas(facturas, cargas) {
@@ -17,7 +51,12 @@
 
     if (uiState.mode === 'selected') {
       const selected = new Set(global.CobraCartera.getSelectedIds());
-      return activas.filter((f) => selected.has(f.id));
+      return facturas.filter(
+        (f) =>
+          selected.has(f.id) &&
+          ((Number(f.saldo) > 0 && f.estado !== 'BAJA') ||
+            (f.estado === 'BAJA' && (f.exportadoCentralAt || Number(f.montoReportado) > 0)))
+      );
     }
 
     if (uiState.mode === 'last_load') {
@@ -30,58 +69,282 @@
     return activas.filter((f) => !f.exportadoCentralAt);
   }
 
+  function resolveUbigeoCode(f, rucInfo, distrito, provincia, departamento) {
+    const direct = String(f.ubigeo || (rucInfo && rucInfo.ubigeo) || '').trim();
+    if (/^\d{5,6}$/.test(direct)) {
+      return direct.padStart(6, '0');
+    }
+    if (global.CobraUbigeos && typeof global.CobraUbigeos.buscarPorNombres === 'function') {
+      const match = global.CobraUbigeos.buscarPorNombres(distrito, provincia, departamento);
+      if (match && match.ubigeo) return match.ubigeo;
+    }
+    return '';
+  }
+
   function buildRowData(f, rucMap, config) {
     const rucInfo = rucMap.get(f.ruc);
-    const isNatural = String(f.ruc).startsWith('10');
-    const tipoPersona = isNatural ? 'N' : 'J';
-    const rawNombre = (rucInfo && rucInfo.razonSocial) || f.cliente || '';
+    const docNum = String(f.ruc || '').trim();
+    const isDni = /^\d{8}$/.test(docNum);
+    const isNatural = isDni || !docNum.startsWith('20');
+    const tipoDoc = isDni ? 1 : 6;
+    const tipoPersona = isNatural ? 1 : 2;
+
+    const rawNombre = String(f.cliente || (rucInfo && rucInfo.razonSocial) || '').trim();
     const split = isNatural ? separarNombreRuc10(rawNombre) : null;
 
-    const direccion = f.direccion || (rucInfo && rucInfo.direccion) || '';
-    const distrito = f.distrito || (rucInfo && rucInfo.distrito) || '';
-    const provincia = f.provincia || (rucInfo && rucInfo.provincia) || '';
-    const departamento = f.departamento || (rucInfo && rucInfo.departamento) || '';
+    const apPaternoORazon = isNatural ? split.apellidoPaterno : rawNombre;
+    const apMaterno = isNatural ? split.apellidoMaterno : '';
+    const nombres = isNatural ? split.nombres : '';
+
+    const direccion = String(f.direccion || (rucInfo && rucInfo.direccion) || '').trim();
+    const distrito = String(f.distrito || (rucInfo && rucInfo.distrito) || '').trim();
+    const provincia = String(f.provincia || (rucInfo && rucInfo.provincia) || '').trim();
+    const departamento = String(f.departamento || (rucInfo && rucInfo.departamento) || '').trim();
+    const celular = String(f.celular || '').trim();
+    const email = String(f.email || '').trim();
+    const ubigeo = resolveUbigeoCode(f, rucInfo, distrito, provincia, departamento);
+
+    const isEliminacion = f.estado === 'BAJA';
+    const montoVal = isEliminacion
+      ? Math.round((Number(f.montoReportado || f.montoOriginal || f.saldo) || 0) * 100) / 100
+      : Math.round((Number(f.saldo) || 0) * 100) / 100;
+
+    const codigoEntidad = String(config.codigoEntidad || '002396').trim();
+    const fechaVenc = formatearFechaAAAAMMDD(f.fechaVencimiento);
 
     const observaciones = [];
-    if (rucInfo && global.CobraRuc.esAlertaRuc(rucInfo)) {
-      observaciones.push(`RUC SUNAT: ${rucInfo.estado} / ${rucInfo.condicion}`);
+    let hasSunatAlert = false;
+    if (rucInfo && global.CobraRuc && global.CobraRuc.esAlertaRuc(rucInfo)) {
+      hasSunatAlert = true;
+      observaciones.push(`SUNAT ALERTA: ${rucInfo.estado} / ${rucInfo.condicion}`);
+    } else if (rucInfo && (rucInfo.pendiente || rucInfo.fuente === 'Pendiente')) {
+      observaciones.push('SUNAT pendiente de validar');
     }
-    if (!direccion || !distrito || !provincia || !departamento) {
-      observaciones.push('Falta dirección/ubigeo completo');
+
+    const faltantes = [];
+    if (!direccion) faltantes.push('Dirección');
+    if (!distrito) faltantes.push('Distrito');
+    if (!provincia) faltantes.push('Provincia');
+    if (!departamento) faltantes.push('Departamento');
+    if (faltantes.length > 0) {
+      observaciones.push(`Falta: ${faltantes.join(', ')}`);
     }
-    if (!f.fechaVencimiento) {
+    if (!fechaVenc) {
       observaciones.push('Sin fecha de vencimiento');
     }
-    if (f.estado === 'PREVENTIVO') {
-      observaciones.push('Aún en PREVENTIVO (sin carta pre aviso)');
-    } else if (f.estado === 'CARTA PRE AVISO') {
-      const sem = global.CobraCartera.getSemaforoInfo(f);
-      if (sem.code !== 'rojo') {
-        observaciones.push(`Plazo de aviso vigente (${sem.label})`);
-      }
-    }
+
+    const rowValues = [
+      codigoEntidad, // A: CODIGO ENTIDAD (*)
+      tipoDoc, // B: TIPO DOCUMENTO DE IDENTIDAD (*)
+      docNum, // C: NUMERO DOCUMENTO DE IDENTIDAD (*)
+      tipoPersona, // D: TIPO DE PERSONA (*)
+      1, // E: TIPO DE DEUDOR (*)
+      apPaternoORazon, // F: APELLIDO PATERNO / RAZON SOCIAL (*)
+      apMaterno, // G: APELLIDO MATERNO
+      nombres, // H: NOMBRES (*)
+      direccion, // I: DIRECCION (*)
+      celular, // J: CELULAR
+      email, // K: EMAIL
+      ubigeo, // L: CODIGO DE UBIGEO (INEI)
+      distrito, // M: DISTRITO (*)
+      provincia, // N: PROVINCIA (*)
+      departamento, // O: DEPARTAMENTO (*)
+      String(f.comprobante || '').trim(), // P: DOCUMENTO MOROSO
+      fechaVenc, // Q: FECHA VENCIMIENTO (*) AAAAMMDD texto
+      'FA', // R: TIPO DOCUMENTO DE CREDITO (*)
+      1, // S: TIPO DE MONEDA (*)
+      montoVal, // T: MONTO (*)
+      'M', // U: CONDICION DE LA DEUDA (*)
+      '', // V
+      '', // W
+      '', // X
+      '', // Y
+      isEliminacion ? 3 : 1, // Z: TIPO DE MOVIMIENTO
+      'N', // AA: PUBLICAR
+      isEliminacion ? 'PAGO' : '', // AB: MOTIVO DE ELIMINACION
+      '', // AC: SEGMENTO UNO
+      '', // AD: SEGMENTO DOS
+      '' // AE: RESULTADO CARGA MASIVA
+    ];
 
     return {
       factura: f,
       rucInfo,
+      hasSunatAlert,
+      missingMandatory: faltantes,
       observaciones,
-      exportRow: {
-        'Código Entidad': config.codigoEntidad || 'ENT001',
-        'Tipo Doc': '6',
-        'RUC/DNI': f.ruc,
-        'Tipo de Persona': tipoPersona,
-        'Apellido Paterno': split ? split.apellidoPaterno : '',
-        'Apellido Materno': split ? split.apellidoMaterno : '',
-        'Nombres / Razón Social': split ? split.nombres || split.nombreCompleto : rawNombre,
-        Dirección: direccion,
-        Distrito: distrito,
-        Provincia: provincia,
-        Departamento: departamento,
-        Comprobante: f.comprobante,
-        'Fecha Vencimiento': formatearFechaAAAAMMDD(f.fechaVencimiento),
-        Monto: Math.round((Number(f.saldo) || 0) * 100) / 100
+      rowValues,
+      preview: {
+        codigoEntidad,
+        tipoDoc,
+        ruc: docNum,
+        tipoPersona,
+        apPaternoORazon,
+        apMaterno,
+        nombres,
+        direccion,
+        celular,
+        ubigeo,
+        distrito,
+        provincia,
+        departamento,
+        comprobante: String(f.comprobante || '').trim(),
+        fechaVenc,
+        monto: montoVal,
+        movimiento: isEliminacion ? 3 : 1
       }
     };
+  }
+
+  function buildEquifaxWorkbook(preparedItems) {
+    if (!global.XLSX) {
+      throw new Error('La librería SheetJS aún está cargando.');
+    }
+
+    const aoa = [EQUIFAX_HEADERS, ...preparedItems.map((p) => p.rowValues)];
+    const ws = global.XLSX.utils.aoa_to_sheet(aoa);
+
+    // Forzar tipos exactos por celda (texto t:"s" con z:"@" en todas las columnas de texto)
+    for (let r = 1; r <= preparedItems.length; r += 1) {
+      const row = preparedItems[r - 1].rowValues;
+      for (let c = 0; c < EQUIFAX_HEADERS.length; c += 1) {
+        const addr = global.XLSX.utils.encode_cell({ r, c });
+        const val = row[c];
+        if (NUMERIC_COL_INDICES.has(c)) {
+          ws[addr] = {
+            t: 'n',
+            v: Number(val) || 0,
+            ...(c === 19 ? { z: '#,##0.00' } : {})
+          };
+        } else {
+          ws[addr] = {
+            t: 's',
+            v: String(val ?? ''),
+            z: '@'
+          };
+        }
+      }
+    }
+
+    ws['!cols'] = EQUIFAX_HEADERS.map((h, idx) => ({
+      wch: idx === 5 || idx === 8 ? 34 : idx === 25 || idx === 26 ? 26 : Math.max(14, Math.min(26, h.length + 2))
+    }));
+
+    const wb = global.XLSX.utils.book_new();
+    global.XLSX.utils.book_append_sheet(wb, ws, 'Datos');
+    return { wb, ws };
+  }
+
+  function openEquifaxWarningsModal({ prepared, onConfirm, onGoComplete }) {
+    const missingRows = prepared.filter((p) => p.missingMandatory.length > 0);
+    const alertRows = prepared.filter((p) => p.hasSunatAlert);
+    if (missingRows.length === 0 && alertRows.length === 0) {
+      onConfirm();
+      return;
+    }
+
+    const missingHtml =
+      missingRows.length > 0
+        ? `<div class="alert alert-warning" style="margin-bottom:12px;">
+             <strong>Datos obligatorios faltantes (${missingRows.length} doc.):</strong>
+             <ul style="margin:6px 0 0 18px;padding:0;max-height:140px;overflow-y:auto;">
+               ${missingRows
+                 .slice(0, 30)
+                 .map(
+                   (m) =>
+                     `<li><strong>${escapeHtml(m.factura.cliente)}</strong> (${escapeHtml(m.factura.ruc)} · ${escapeHtml(m.factura.comprobante)}): falta ${escapeHtml(m.missingMandatory.join(', '))}</li>`
+                 )
+                 .join('')}
+               ${missingRows.length > 30 ? `<li>...y ${missingRows.length - 30} más.</li>` : ''}
+             </ul>
+           </div>`
+        : '';
+
+    const alertHtml =
+      alertRows.length > 0
+        ? `<div class="alert alert-danger" style="margin-bottom:12px;">
+             <strong>⚠ Alertas SUNAT (${alertRows.length} doc.):</strong>
+             <ul style="margin:6px 0 0 18px;padding:0;max-height:140px;overflow-y:auto;">
+               ${alertRows
+                 .slice(0, 30)
+                 .map(
+                   (a) =>
+                     `<li><strong>${escapeHtml(a.factura.cliente)}</strong> (${escapeHtml(a.factura.ruc)} · ${escapeHtml(a.factura.comprobante)}): ${escapeHtml(a.rucInfo.estado)} / ${escapeHtml(a.rucInfo.condicion)}</li>`
+                 )
+                 .join('')}
+               ${alertRows.length > 30 ? `<li>...y ${alertRows.length - 30} más.</li>` : ''}
+             </ul>
+           </div>`
+        : '';
+
+    global.CobraApp.openModal({
+      title: 'Revisar observaciones antes de descargar Equifax',
+      bodyHtml: `
+        <p style="margin-top:0;color:var(--text-muted);">
+          Se detectaron observaciones en los documentos a exportar. Puedes volver para completarlos o continuar con la descarga.
+        </p>
+        ${missingHtml}
+        ${alertHtml}
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-outline" id="btn-eq-back">Volver a completar</button>
+        <button type="button" class="btn btn-primary" id="btn-eq-proceed">Descargar de todas formas</button>
+      `,
+      onMount: (root) => {
+        root.querySelector('#btn-eq-back').addEventListener('click', () => {
+          global.CobraApp.closeModal();
+          if (typeof onGoComplete === 'function') onGoComplete();
+        });
+        root.querySelector('#btn-eq-proceed').addEventListener('click', async () => {
+          global.CobraApp.closeModal();
+          await onConfirm();
+        });
+      }
+    });
+  }
+
+  async function exportarFacturasEquifax(facturasInput, { fileNamePrefix = 'Equifax_Carga' } = {}) {
+    const [rucs, config] = await Promise.all([
+      global.CobraDB.getAll('clientes_ruc'),
+      global.CobraDB.getConfig()
+    ]);
+    const rucMap = new Map(rucs.map((r) => [r.ruc, r]));
+    const prepared = facturasInput.map((f) => buildRowData(f, rucMap, config));
+
+    const { wb } = buildEquifaxWorkbook(prepared);
+    const fileName = `${fileNamePrefix}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    global.XLSX.writeFile(wb, fileName);
+
+    const user = global.CobraApp.getUser();
+    const nowIso = new Date().toISOString();
+    const totalMonto = prepared.reduce((acc, p) => acc + p.preview.monto, 0);
+
+    const updatedFacturas = prepared.map(({ factura }) => ({
+      ...factura,
+      montoReportado: factura.montoReportado || factura.saldo,
+      exportadoCentralAt: nowIso,
+      updatedAt: nowIso,
+      historial: [
+        ...(factura.historial || []),
+        {
+          fecha: nowIso,
+          tipo: 'CENTRAL_RIESGO',
+          detalle: `Exportado a Equifax (${fileName}) por ${formatearMoneda(factura.saldo)}`,
+          usuario: user?.username || 'sistema'
+        }
+      ]
+    }));
+
+    await global.CobraDB.putMany('facturas', updatedFacturas);
+    await global.CobraDB.logAudit({
+      usuario: user?.username,
+      rol: user?.role,
+      modulo: 'Central de Riesgo / Equifax',
+      accion: 'Exportar Excel Equifax',
+      detalle: `${fileName}: ${updatedFacturas.length} documento(s), total ${formatearMoneda(totalMonto)}`
+    });
+
+    return { fileName, count: updatedFacturas.length, totalMonto };
   }
 
   async function render(container) {
@@ -96,13 +359,14 @@
     const targets = selectTargetFacturas(facturas, cargas);
     const prepared = targets.map((f) => buildRowData(f, rucMap, config));
     const withObs = prepared.filter((p) => p.observaciones.length > 0);
-    const totalMonto = prepared.reduce((acc, p) => acc + p.exportRow.Monto, 0);
+    const sunatAlerts = prepared.filter((p) => p.hasSunatAlert);
+    const totalMonto = prepared.reduce((acc, p) => acc + p.preview.monto, 0);
     const editable = global.CobraApp.canEdit();
 
     container.innerHTML = `
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Generar Archivo de Carga — Central de Riesgo</h3>
+          <h3 class="card-title">Exportar a Equifax / Central de Riesgo (Formato Oficial 31 columnas · Hoja "Datos")</h3>
           ${
             editable
               ? `<div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -110,7 +374,7 @@
                      Verificar RUCs en SUNAT
                    </button>
                    <button type="button" class="btn btn-primary btn-sm" id="btn-central-export" ${prepared.length === 0 ? 'disabled' : ''}>
-                     Exportar Excel (${prepared.length})
+                     Descargar Excel Equifax (${prepared.length})
                    </button>
                  </div>`
               : ''
@@ -124,15 +388,6 @@
             <option value="last_load" ${uiState.mode === 'last_load' ? 'selected' : ''}>Última carga</option>
             <option value="selected" ${uiState.mode === 'selected' ? 'selected' : ''}>Seleccionados en Cartera (${global.CobraCartera.getSelectedIds().length})</option>
           </select>
-
-          ${
-            editable
-              ? `<label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-                   <input type="checkbox" id="chk-mark-infocorp" ${uiState.markInfocorp ? 'checked' : ''} style="width:auto;" />
-                   Cambiar estado a INFOCORP al exportar
-                 </label>`
-              : ''
-          }
         </div>
 
         <div class="kpi-grid">
@@ -149,13 +404,23 @@
             <div class="kpi-value" style="color:${withObs.length ? 'var(--warning)' : 'var(--success)'};">${withObs.length}</div>
           </div>
         </div>
+        <div id="central-sunat-progress" class="progress-wrap hidden"></div>
       </div>
+
+      ${
+        sunatAlerts.length > 0
+          ? `<div class="alert alert-danger">
+               <strong>⚠ ALERTA ANTES DE EXPORTAR A EQUIFAX:</strong>
+               Hay <strong>${sunatAlerts.length}</strong> comprobante(s) cuyo RUC en SUNAT no figura como <strong>ACTIVO</strong> y <strong>HABIDO</strong>.
+             </div>`
+          : ''
+      }
 
       ${
         withObs.length > 0
           ? `<div class="card">
                <div class="card-header">
-                 <h3 class="card-title" style="color:var(--warning);">Observaciones previas a la exportación (${withObs.length})</h3>
+                 <h3 class="card-title" style="color:var(--warning);">Observaciones previas (${withObs.length})</h3>
                </div>
                <div class="table-wrap" style="max-height:240px;overflow-y:auto;">
                  <table>
@@ -171,11 +436,11 @@
                      ${withObs
                        .map(
                          (item) => `
-                       <tr>
+                       <tr ${item.hasSunatAlert ? 'style="background:#fef2f2;"' : ''}>
                          <td>${escapeHtml(item.factura.ruc)}</td>
                          <td>${escapeHtml(item.factura.cliente)}</td>
                          <td>${escapeHtml(item.factura.comprobante)}</td>
-                         <td style="color:#92400e;font-weight:600;">${escapeHtml(item.observaciones.join(' · '))}</td>
+                         <td style="color:${item.hasSunatAlert ? 'var(--danger)' : '#92400e'};font-weight:600;">${escapeHtml(item.observaciones.join(' · '))}</td>
                        </tr>`
                        )
                        .join('')}
@@ -188,7 +453,7 @@
 
       <div class="card">
         <div class="card-header">
-          <h3 class="card-title">Vista previa del formato de Central de Riesgo</h3>
+          <h3 class="card-title">Vista previa Equifax (Hoja "Datos", 31 columnas)</h3>
         </div>
         ${
           prepared.length === 0
@@ -197,43 +462,45 @@
                 <table>
                   <thead>
                     <tr>
-                      <th>Entidad</th>
-                      <th>Tipo</th>
-                      <th>RUC/DNI</th>
-                      <th>Pers.</th>
-                      <th>Ap. Paterno</th>
-                      <th>Ap. Materno</th>
-                      <th>Nombres / Razón Social</th>
-                      <th>Dirección</th>
-                      <th>Distrito</th>
-                      <th>Provincia</th>
-                      <th>Departamento</th>
-                      <th>Comprobante</th>
-                      <th>F. Venc.</th>
-                      <th class="num">Monto</th>
+                      <th>A Entidad</th>
+                      <th>B TipDoc</th>
+                      <th>C NroDoc</th>
+                      <th>D Pers.</th>
+                      <th>F Ap.Paterno / Razón Social</th>
+                      <th>G Ap.Materno</th>
+                      <th>H Nombres</th>
+                      <th>I Dirección</th>
+                      <th>J Celular</th>
+                      <th>L Ubigeo</th>
+                      <th>M Distrito</th>
+                      <th>N Provincia</th>
+                      <th>O Departamento</th>
+                      <th>P Comprobante</th>
+                      <th>Q F. Venc.</th>
+                      <th class="num">T Monto</th>
                     </tr>
                   </thead>
                   <tbody>
                     ${prepared
-                      .map(({ exportRow: r }) => {
-                        return `
-                        <tr>
-                          <td>${escapeHtml(r['Código Entidad'])}</td>
-                          <td>${escapeHtml(r['Tipo Doc'])}</td>
-                          <td>${escapeHtml(r['RUC/DNI'])}</td>
-                          <td>${escapeHtml(r['Tipo de Persona'])}</td>
-                          <td>${escapeHtml(r['Apellido Paterno'] || '-')}</td>
-                          <td>${escapeHtml(r['Apellido Materno'] || '-')}</td>
-                          <td>${escapeHtml(r['Nombres / Razón Social'])}</td>
-                          <td>${escapeHtml(r['Dirección'] || '-')}</td>
-                          <td>${escapeHtml(r.Distrito || '-')}</td>
-                          <td>${escapeHtml(r.Provincia || '-')}</td>
-                          <td>${escapeHtml(r.Departamento || '-')}</td>
-                          <td>${escapeHtml(r.Comprobante)}</td>
-                          <td>${escapeHtml(r['Fecha Vencimiento'])}</td>
-                          <td class="num">${formatearMoneda(r.Monto)}</td>
-                        </tr>`;
-                      })
+                      .map(({ preview: p, hasSunatAlert }) => `
+                        <tr ${hasSunatAlert ? 'style="background:#fef2f2;"' : ''}>
+                          <td>${escapeHtml(p.codigoEntidad)}</td>
+                          <td>${p.tipoDoc}</td>
+                          <td>${escapeHtml(p.ruc)}</td>
+                          <td>${p.tipoPersona}</td>
+                          <td>${escapeHtml(p.apPaternoORazon)}</td>
+                          <td>${escapeHtml(p.apMaterno || '-')}</td>
+                          <td>${escapeHtml(p.nombres || '-')}</td>
+                          <td>${escapeHtml(p.direccion || '-')}</td>
+                          <td>${escapeHtml(p.celular || '-')}</td>
+                          <td>${escapeHtml(p.ubigeo || '-')}</td>
+                          <td>${escapeHtml(p.distrito || '-')}</td>
+                          <td>${escapeHtml(p.provincia || '-')}</td>
+                          <td>${escapeHtml(p.departamento || '-')}</td>
+                          <td>${escapeHtml(p.comprobante)}</td>
+                          <td>${escapeHtml(p.fechaVenc)}</td>
+                          <td class="num">${formatearMoneda(p.monto)}</td>
+                        </tr>`)
                       .join('')}
                   </tbody>
                 </table>
@@ -247,91 +514,72 @@
       render(container);
     });
 
-    const chkInfocorp = container.querySelector('#chk-mark-infocorp');
-    if (chkInfocorp) {
-      chkInfocorp.addEventListener('change', () => {
-        uiState.markInfocorp = chkInfocorp.checked;
-      });
-    }
-
     const btnCheckRucs = container.querySelector('#btn-central-check-rucs');
     if (btnCheckRucs) {
       btnCheckRucs.addEventListener('click', async () => {
         const missingRucs = [
-          ...new Set(prepared.filter((p) => !p.rucInfo).map((p) => p.factura.ruc))
+          ...new Set(
+            prepared
+              .filter((p) => !p.rucInfo || p.rucInfo.pendiente || p.rucInfo.fuente === 'Pendiente')
+              .map((p) => p.factura.ruc)
+          )
         ];
         if (!missingRucs.length) {
           global.CobraApp.toast('Todos los RUCs de esta lista ya fueron consultados.', 'info');
           return;
         }
         btnCheckRucs.disabled = true;
-        btnCheckRucs.textContent = `Consultando (${missingRucs.length})...`;
-        for (const ruc of missingRucs) {
-          try {
-            await global.CobraRuc.consultarRuc(ruc);
-          } catch {
-            // Ignorar error individual
+        const prog = container.querySelector('#central-sunat-progress');
+        const res = await global.CobraRuc.consultarLoteEnLinea(missingRucs, {
+          forceRefresh: true,
+          onProgress: ({ done, total }) => {
+            prog.classList.remove('hidden');
+            const pct = total ? Math.round((done / total) * 100) : 100;
+            prog.innerHTML = `
+              <div class="progress-label"><span>Consultando SUNAT en línea: ${done} de ${total}</span><span>${pct}%</span></div>
+              <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+            `;
           }
-        }
-        global.CobraApp.toast(`Se consultaron ${missingRucs.length} RUC(s) en SUNAT.`, 'success');
+        });
+        global.CobraApp.toast(
+          `SUNAT verificado: ${res.okCount} validado(s), ${res.pendingCount} pendiente(s).`,
+          res.pendingCount ? 'warning' : 'success'
+        );
         render(container);
       });
     }
 
     const btnExport = container.querySelector('#btn-central-export');
     if (btnExport) {
-      btnExport.addEventListener('click', async () => {
-        if (!global.XLSX) {
-          return global.CobraApp.toast('La librería SheetJS aún está cargando.', 'warning');
-        }
+      btnExport.addEventListener('click', () => {
         if (!prepared.length) return;
-
-        const rows = prepared.map((p) => p.exportRow);
-        const wb = global.XLSX.utils.book_new();
-        const ws = global.XLSX.utils.json_to_sheet(rows);
-        global.XLSX.utils.book_append_sheet(wb, ws, 'CentralRiesgo');
-        const fileName = `Central_Riesgo_${new Date().toISOString().slice(0, 10)}.xlsx`;
-        global.XLSX.writeFile(wb, fileName);
-
-        const user = global.CobraApp.getUser();
-        const nowIso = new Date().toISOString();
-        const updatedFacturas = prepared.map(({ factura }) => {
-          const nextEstado = uiState.markInfocorp ? 'INFOCORP' : factura.estado;
-          return {
-            ...factura,
-            estado: nextEstado,
-            montoReportado: factura.montoReportado || factura.saldo,
-            exportadoCentralAt: nowIso,
-            updatedAt: nowIso,
-            historial: [
-              ...(factura.historial || []),
-              {
-                fecha: nowIso,
-                tipo: 'CENTRAL_RIESGO',
-                detalle: `Exportado a Central de Riesgo (${fileName}) por ${formatearMoneda(factura.saldo)}${uiState.markInfocorp ? ' → INFOCORP' : ''}`,
-                usuario: user?.username || 'sistema'
-              }
-            ]
-          };
+        openEquifaxWarningsModal({
+          prepared,
+          onGoComplete: () => global.CobraApp.navigate('importar'),
+          onConfirm: async () => {
+            try {
+              const out = await exportarFacturasEquifax(targets);
+              global.CobraApp.toast(
+                `Excel Equifax descargado (${out.count} doc(s) marcados como exportados).`,
+                'success'
+              );
+              render(container);
+            } catch (err) {
+              global.CobraApp.toast(err.message || 'No se pudo exportar el Excel.', 'error');
+            }
+          }
         });
-
-        await global.CobraDB.putMany('facturas', updatedFacturas);
-        await global.CobraDB.logAudit({
-          usuario: user?.username,
-          rol: user?.role,
-          modulo: 'Central de Riesgo',
-          accion: 'Exportar archivo Central de Riesgo',
-          detalle: `${fileName}: ${updatedFacturas.length} registro(s), total ${formatearMoneda(totalMonto)}`
-        });
-
-        global.CobraApp.toast(
-          `Excel generado y ${updatedFacturas.length} comprobante(s) marcados como exportados.`,
-          'success'
-        );
-        render(container);
       });
     }
   }
+
+  global.CobraCentral = {
+    EQUIFAX_HEADERS,
+    buildRowData,
+    buildEquifaxWorkbook,
+    openEquifaxWarningsModal,
+    exportarFacturasEquifax
+  };
 
   global.CobraApp.registerView('central', { render });
 })(window);

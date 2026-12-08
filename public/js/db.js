@@ -14,7 +14,7 @@
   const DEFAULT_CONFIG = {
     nombre: 'DISTRIBUIDORA COMERCIAL PERU S.A.C.',
     ruc: '20601234561',
-    codigoEntidad: 'ENT001',
+    codigoEntidad: '002396',
     direccion: 'Av. Argentina 1250, Cercado de Lima',
     telefono: '(01) 456-7890',
     correo: 'cobranzas@distribuidora.pe',
@@ -215,6 +215,43 @@
     return now;
   }
 
+  async function getPadronMeta() {
+    const row = await getByKey('configuracion', 'padronSunatMeta');
+    return row ? row.value : null;
+  }
+
+  async function savePadronMeta(meta) {
+    await put('configuracion', { key: 'padronSunatMeta', value: meta });
+    return meta;
+  }
+
+  async function getPadronStatus() {
+    const meta = await getPadronMeta();
+    if (!meta || !meta.fechaCarga) {
+      return { loaded: false, isStale: false, daysSince: null, meta: null };
+    }
+    const diffMs = Date.now() - new Date(meta.fechaCarga).getTime();
+    const daysSince = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    return {
+      loaded: true,
+      isStale: daysSince > 7,
+      daysSince,
+      meta
+    };
+  }
+
+  async function getColumnMappingPrefs() {
+    const row = await getByKey('configuracion', 'columnMappingPrefs');
+    return (row && row.value) || {};
+  }
+
+  async function saveColumnMappingPrefs(prefs) {
+    const current = await getColumnMappingPrefs();
+    const merged = { ...current, ...prefs };
+    await put('configuracion', { key: 'columnMappingPrefs', value: merged });
+    return merged;
+  }
+
   async function exportBackupJson(user) {
     const data = {};
     for (const name of STORES) {
@@ -276,6 +313,11 @@
     logAudit,
     getBackupReminder,
     markBackupCompleted,
+    getPadronMeta,
+    savePadronMeta,
+    getPadronStatus,
+    getColumnMappingPrefs,
+    saveColumnMappingPrefs,
     exportBackupJson,
     importBackupJson
   };

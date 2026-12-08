@@ -446,6 +446,10 @@
     const vendedores = [...new Set(facturas.map((f) => f.vendedor).filter(Boolean))].sort();
     const filtered = filterAndSort(facturas);
     const editable = global.CobraApp.canEdit();
+    const pendientesCount = [...new Set(facturas.map((f) => f.ruc))].filter((ruc) => {
+      const info = rucMap.get(ruc);
+      return info && (info.pendiente || info.fuente === 'Pendiente');
+    }).length;
 
     const totalSaldo = filtered.reduce((acc, f) => acc + (Number(f.saldo) || 0), 0);
 
@@ -454,9 +458,20 @@
         <div class="card-header">
           <h3 class="card-title">Cartera de Comprobantes (${filtered.length} mostrados · Saldo ${formatearMoneda(totalSaldo)})</h3>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${
+              editable && pendientesCount > 0
+                ? `<button type="button" class="btn btn-secondary btn-sm" id="btn-retry-pending-cartera">Reintentar pendientes (${pendientesCount})</button>`
+                : ''
+            }
+            ${
+              editable
+                ? `<button type="button" class="btn btn-outline btn-sm" id="btn-revalidar-todo" ${facturas.length === 0 ? 'disabled' : ''}>Revalidar todo (SUNAT)</button>`
+                : ''
+            }
             <button type="button" class="btn btn-outline btn-sm" id="btn-export-cartera">Exportar a Excel</button>
           </div>
         </div>
+        <div id="cartera-sunat-progress" class="progress-wrap hidden" style="margin-bottom:12px;"></div>
 
         <div class="toolbar">
           <input type="text" id="flt-search" placeholder="Buscar RUC, cliente, comprobante..." value="${escapeHtml(uiState.search)}" style="min-width:220px;flex:1;" />
@@ -508,6 +523,7 @@
                       <th><input type="checkbox" id="chk-all" /></th>
                       <th class="sortable" data-sort="ruc">RUC</th>
                       <th class="sortable" data-sort="cliente">Cliente</th>
+                      <th>SUNAT</th>
                       <th class="sortable" data-sort="comprobante">Comprobante</th>
                       <th class="sortable" data-sort="fechaVencimiento">F. Venc.</th>
                       <th class="sortable num" data-sort="saldo">Saldo</th>
@@ -524,17 +540,17 @@
                         const rucData = rucMap.get(f.ruc);
                         const rucAlert = global.CobraRuc.esAlertaRuc(rucData);
                         return `
-                        <tr>
+                        <tr ${rucAlert ? 'style="background:#fef2f2;"' : ''}>
                           <td><input type="checkbox" class="row-chk" value="${f.id}" ${uiState.selectedIds.has(f.id) ? 'checked' : ''} /></td>
                           <td>
                             <strong>${escapeHtml(f.ruc)}</strong>
-                            ${rucAlert ? '<br/><span class="badge semaforo-rojo">SUNAT BAJA/NO HAB.</span>' : ''}
                           </td>
                           <td>
                             <button type="button" class="btn-icon btn-cliente-hist" data-ruc="${escapeHtml(f.ruc)}" data-cliente="${escapeHtml(f.cliente)}" style="text-align:left;border:none;padding:0;color:var(--accent);font-weight:600;">
                               ${escapeHtml(f.cliente)}
                             </button>
                           </td>
+                          <td>${global.CobraRuc.renderSunatBadge(rucData)}</td>
                           <td>${escapeHtml(f.comprobante)}</td>
                           <td>${escapeHtml(formatearFechaLatam(f.fechaVencimiento))}</td>
                           <td class="num">
@@ -655,6 +671,51 @@
       });
     }
 
+    const showSunatProgress = ({ done, total }) => {
+      const box = container.querySelector('#cartera-sunat-progress');
+      if (!box) return;
+      box.classList.remove('hidden');
+      const pct = total ? Math.round((done / total) * 100) : 100;
+      box.innerHTML = `
+        <div class="progress-label"><span>Consultando SUNAT en línea: ${done} de ${total}</span><span>${pct}%</span></div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+      `;
+    };
+
+    const btnRevalidarTodo = container.querySelector('#btn-revalidar-todo');
+    if (btnRevalidarTodo) {
+      btnRevalidarTodo.addEventListener('click', async () => {
+        btnRevalidarTodo.disabled = true;
+        const res = await global.CobraRuc.revalidarTodo(showSunatProgress);
+        const user = global.CobraApp.getUser();
+        await global.CobraDB.logAudit({
+          usuario: user?.username,
+          rol: user?.role,
+          modulo: 'Cartera',
+          accion: 'Revalidar todo SUNAT',
+          detalle: `${res.okCount} validado(s), ${res.pendingCount} pendiente(s)`
+        });
+        global.CobraApp.toast(
+          `Revalidación completa: ${res.okCount} validado(s), ${res.pendingCount} pendiente(s).`,
+          res.pendingCount ? 'warning' : 'success'
+        );
+        render(container);
+      });
+    }
+
+    const btnRetryPending = container.querySelector('#btn-retry-pending-cartera');
+    if (btnRetryPending) {
+      btnRetryPending.addEventListener('click', async () => {
+        btnRetryPending.disabled = true;
+        const res = await global.CobraRuc.reintentarPendientes(showSunatProgress);
+        global.CobraApp.toast(
+          `Reintento completado: ${res.okCount} validado(s), ${res.pendingCount} pendiente(s).`,
+          res.pendingCount ? 'warning' : 'success'
+        );
+        render(container);
+      });
+    }
+
     const btnBulkRuc = container.querySelector('#btn-bulk-ruc');
     if (btnBulkRuc) {
       btnBulkRuc.addEventListener('click', async () => {
@@ -662,19 +723,16 @@
         if (!ids.length) return global.CobraApp.toast('Selecciona al menos un comprobante.', 'warning');
         const rucs = [...new Set(facturas.filter((f) => ids.includes(f.id)).map((f) => f.ruc))];
         btnBulkRuc.disabled = true;
-        btnBulkRuc.textContent = `Consultando (${rucs.length})...`;
-        let alertas = 0;
-        for (const ruc of rucs) {
-          try {
-            const info = await global.CobraRuc.consultarRuc(ruc);
-            if (global.CobraRuc.esAlertaRuc(info)) alertas += 1;
-          } catch {
-            // Continuar con el siguiente RUC
-          }
-        }
+        const res = await global.CobraRuc.consultarLoteEnLinea(rucs, {
+          forceRefresh: true,
+          onProgress: showSunatProgress
+        });
+        const refreshed = await global.CobraDB.getAll('clientes_ruc');
+        const refreshedMap = new Map(refreshed.map((r) => [r.ruc, r]));
+        const alertas = rucs.filter((r) => global.CobraRuc.esAlertaRuc(refreshedMap.get(r))).length;
         global.CobraApp.toast(
-          `RUC verificados: ${rucs.length}.${alertas ? ` ⚠ ${alertas} con BAJA/NO HABIDO.` : ''}`,
-          alertas ? 'warning' : 'success'
+          `RUC verificados: ${res.okCount}/${rucs.length}.${alertas ? ` ⚠ ${alertas} con estado distinto a ACTIVO/HABIDO.` : ''}`,
+          alertas || res.pendingCount ? 'warning' : 'success'
         );
         render(container);
       });
